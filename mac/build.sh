@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 APP="${1:-/Applications}/Lens Lyrics.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp images/*.svg "$APP/Contents/Resources/"
+cp images/MenuIcon.svg images/AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -14,6 +14,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>Lens Lyrics</string>
 <key>CFBundleIdentifier</key><string>uk.co.archii.lenslyrics</string>
 <key>CFBundleExecutable</key><string>LensLyrics</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.1</string>
 <key>CFBundleVersion</key><string>2</string>

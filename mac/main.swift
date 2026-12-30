@@ -180,20 +180,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var window: NSWindow?
     private var problem: String?
 
-    // Where this person's own copy of the glasses page lives.
-    private var address: String? {
-        ProcessInfo.processInfo.environment["LENS_LYRICS_URL"] ?? UserDefaults.standard.string(forKey: "address")
+    // Everyone shares one page: the private code after the # is what makes a link yours.
+    // Some people prefer to host their own copy.
+    private var ownPage: String? {
+        get { UserDefaults.standard.string(forKey: "address") }
+        set { UserDefaults.standard.set(newValue, forKey: "address") }
     }
-    private var pageURL: String { (address ?? "") + "#" + relay.code }
+    private var pageURL: String {
+        (ProcessInfo.processInfo.environment["LENS_LYRICS_URL"] ?? ownPage ?? PageAddress.shared) + "#" + relay.code
+    }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "quote.bubble", accessibilityDescription: "Lens Lyrics")
+        let icon = Bundle.main.url(forResource: "MenuIcon", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+        icon?.size = NSSize(width: 22, height: 22)
+        icon?.isTemplate = true
+        icon?.accessibilityDescription = "Lens Lyrics"
+        item.button?.image = icon
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
 
-        // Without an Edit menu, Command-V does nothing in the address box.
+        // Without an Edit menu, Command-V does nothing in the own-page box.
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -210,7 +218,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         spotify.onChange = { [weak self] in self?.relay.send($0) }
         spotify.start()
 
-        if address == nil || ProcessInfo.processInfo.environment["LENS_LYRICS_TEST"] == "window" { showWindow() }
+        // First time open: go straight to the code.
+        if !UserDefaults.standard.bool(forKey: "opened") || ProcessInfo.processInfo.environment["LENS_LYRICS_TEST"] == "window" {
+            UserDefaults.standard.set(true, forKey: "opened")
+            showWindow()
+        }
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -224,12 +236,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let problem { menu.addItem(withTitle: problem, action: nil, keyEquivalent: "") }
         if spotify.needsPermission { add(menu, "Allow Access to Spotify…", #selector(openPermissions)) }
         menu.addItem(.separator())
-        if address == nil {
-            add(menu, "Set Up…", #selector(showWindow))
-        } else {
-            add(menu, "Link Glasses…", #selector(showWindow))
-            add(menu, "Preview on This Mac", #selector(preview))
-        }
+        add(menu, "Link Glasses…", #selector(showWindow))
+        add(menu, "Preview on This Mac", #selector(preview))
+        add(menu, "Use Your Own Page…", #selector(chooseOwnPage))
         menu.addItem(.separator())
         add(menu, "Open at Login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(withTitle: "Quit Lens Lyrics", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -266,23 +275,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             w.isReleasedWhenClosed = false
             window = w
         }
-        if address != nil { stage = nil; fillWindow(linkView()) }
-        else {
-            fillWindow(setupView())
-            if !typed.isEmpty { findPage() }     // pick up where they left off
-        }
+        let view = linkView()
+        window?.contentView = view
+        window?.setContentSize(view.fittingSize)
         window?.center()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
-    }
-
-    private func fillWindow(_ view: NSView) {
-        window?.contentView = view
-        window?.setContentSize(view.fittingSize)
-        if field.isDescendant(of: view) {
-            window?.initialFirstResponder = field
-            window?.makeFirstResponder(field)
-        }
     }
 
     private func column(_ views: [NSView]) -> NSView {
@@ -315,168 +313,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return label
     }
 
-    // MARK: Setting up. Each step is checked, so nobody has to say they've finished.
-
-    private let field = NSTextField()
-    private var fieldNote: NSTextField?
-    private var stage: PageAddress.Stage?
-    private var recheck: Timer?
-    private var typed: String {
-        get { UserDefaults.standard.string(forKey: "typed") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "typed") }
-    }
-
-    private func step(_ n: Int) -> NSTextField {
-        let label = NSTextField(labelWithString: "Step \(n) of 4")
-        label.font = .systemFont(ofSize: 13, weight: .medium)
-        label.textColor = .secondaryLabelColor
-        return label
-    }
-
-    private func mainButton(_ title: String, _ action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.keyEquivalent = "\r"
-        button.controlSize = .large
-        return button
-    }
-
-    private func textButton(_ before: String, _ link: String, _ action: Selector) -> NSButton {
-        let button = NSButton(title: "", target: self, action: action)
-        button.isBordered = false
-        let words = NSMutableAttributedString(string: before, attributes: [.foregroundColor: NSColor.secondaryLabelColor])
-        words.append(NSAttributedString(string: link, attributes: [.foregroundColor: NSColor.linkColor]))
-        words.addAttribute(.font, value: NSFont.systemFont(ofSize: 13), range: NSRange(location: 0, length: words.length))
-        button.attributedTitle = words
-        return button
-    }
-
-    // Numbered instructions using GitHub's exact words, with those words in bold.
-    private func list(_ lines: [String]) -> NSView {
-        let rows = lines.enumerated().map { i, line -> NSView in
-            let text = NSMutableAttributedString(string: "\(i + 1).  ", attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor])
-            for (n, part) in line.components(separatedBy: "*").enumerated() {
-                text.append(NSAttributedString(string: part, attributes: [
-                    .font: NSFont.systemFont(ofSize: 14, weight: n % 2 == 1 ? .bold : .regular), .foregroundColor: NSColor.labelColor]))
-            }
-            return NSTextField(labelWithAttributedString: text)
-        }
-        let stack = NSStackView(views: rows)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 9
-        return stack
-    }
-
-    // Step 1
-    private func setupView() -> NSView {
-        recheck?.invalidate()
-        stage = nil
+    @objc private func chooseOwnPage() {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.placeholderString = "your-name"
-        field.stringValue = typed
-        field.font = .systemFont(ofSize: 14)
-        if field.constraints.isEmpty { field.widthAnchor.constraint(equalToConstant: 320).isActive = true }
-        field.setAccessibilityLabel("GitHub username")
-        let help = note("GitHub will host your copy for free.\nNo password needed here.")
-        fieldNote = help
-        return column([step(1), gitHubLogo(), heading("Your GitHub username"), field, help,
-                       mainButton("Continue", #selector(findPage)), textButton("No account yet? ", "Create one free", #selector(openSignUp))])
-    }
-
-    // Step 2
-    private func copyView(_ name: String) -> NSView {
-        let status = note("This moves on by itself when your copy is ready.")
-        fieldNote = status
-        return column([step(2), gitHubLogo(), heading("Make your copy"),
-                       list(["Sign in as *\(name)*", "Check it says *Public*", "Click *Create repository*"]),
-                       mainButton("Open GitHub", #selector(openCopyForm)), status,
-                       textButton("Not \(name)? ", "Change username", #selector(changeAddress))])
-    }
-
-    // Step 3
-    private func pageView(_ name: String) -> NSView {
-        let status = note("GitHub then takes a few minutes. This moves on by itself when your page is ready.")
-        fieldNote = status
-        return column([step(3), gitHubLogo(), heading("Turn on your page"),
-                       list(["Under Branch, change *None* to *main*", "Change */ (root)* to */docs*", "Click *Save*"]),
-                       mainButton("Open GitHub Settings", #selector(openPageSettings)), status,
-                       textButton("Not \(name)? ", "Change username", #selector(changeAddress))])
-    }
-
-    private func say(_ text: String) {
-        fieldNote?.stringValue = text
-        if let view = window?.contentView { window?.setContentSize(view.fittingSize) }
-    }
-
-    @objc private func findPage() {
-        typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        say("Looking for your copy…")
-        PageAddress.check(typed) { self.arrive($0) }
-    }
-
-    private func arrive(_ new: PageAddress.Stage) {
-        switch new {
-        case .ready(let address):
-            recheck?.invalidate()
-            UserDefaults.standard.set(address, forKey: "address")
-            showWindow()
-        case .needsCopy(let name):
-            // GitHub can briefly lose sight of a new copy. Never send anyone backwards.
-            if case .needsPage = stage { return }
-            if stage != new { stage = new; fillWindow(copyView(name)); keepChecking() }
-        case .needsPage(let name):
-            if stage != new { stage = new; fillWindow(pageView(name)); keepChecking() }
-        case .notAName where stage == nil:
-            say("That doesn’t look like a GitHub username. It has only letters, numbers and hyphens.")
-        case .notFound(let address) where stage == nil:
-            say("Lens Lyrics isn’t at \(address) yet. Check the address and try again.")
-        case .offline where stage == nil:
-            say("Couldn’t reach GitHub. Check your internet and try again.")
+        field.stringValue = ownPage ?? ""
+        field.setAccessibilityLabel("GitHub username or page address")
+        let alert = NSAlert()
+        alert.messageText = "Use your own page"
+        alert.informativeText = "If you host your own copy, enter your GitHub username or its full address."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Use This Page")
+        alert.addButton(withTitle: "Cancel")
+        if ownPage != nil { alert.addButton(withTitle: "Use the Standard Page") }
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            PageAddress.check(field.stringValue) { address, problem in
+                if let address { self.ownPage = address; return self.showWindow() }
+                let failed = NSAlert()
+                failed.messageText = problem ?? ""
+                failed.runModal()
+            }
+        case .alertThirdButtonReturn: ownPage = nil; showWindow()
         default: break
         }
     }
-
-    // Every 10 seconds while the window is open, and as soon as they come back from the browser.
-    private func keepChecking() {
-        recheck?.invalidate()
-        recheck = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.checkAgain() }
-    }
-
-    private func checkAgain() {
-        guard let before = stage, window?.isVisible == true else { return }
-        PageAddress.check(typed) { if self.stage == before { self.arrive($0) } }
-    }
-
-    func applicationDidBecomeActive(_ note: Notification) { checkAgain() }
-
-    @objc private func openSignUp() { NSWorkspace.shared.open(PageAddress.signUp) }
-    @objc private func openCopyForm() { NSWorkspace.shared.open(PageAddress.copyForm) }
-    @objc private func openPageSettings() {
-        if case .needsPage(let name) = stage { NSWorkspace.shared.open(PageAddress.pageSettings(name)) }
-    }
-
-    // GitHub's own mark, unaltered: white on dark windows, black on light ones.
-    private func gitHubLogo() -> NSView {
-        func mark(_ name: String) -> NSImage? { Bundle.main.url(forResource: "GitHub_Invertocat_\(name)", withExtension: "svg").flatMap { NSImage(contentsOf: $0) } }
-        let black = mark("Black"), white = mark("White")
-        let image = NSImage(size: NSSize(width: 52, height: 52), flipped: false) { rect in
-            let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            guard let art = dark ? white : black else { return false }
-            let scale = min(rect.width / art.size.width, rect.height / art.size.height)
-            let size = NSSize(width: art.size.width * scale, height: art.size.height * scale)
-            art.draw(in: NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height))
-            return true
-        }
-        let button = NSButton(image: image, target: self, action: #selector(openSignUp))
-        button.isBordered = false
-        button.toolTip = "Open GitHub"
-        button.setAccessibilityLabel("Open GitHub to create an account")
-        return button
-    }
-
-
-    @objc private func changeAddress() { fillWindow(setupView()) }
-
-    // Step 4
 
     private func linkView() -> NSView {
         var safe = CharacterSet.alphanumerics
@@ -493,19 +355,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         qr.widthAnchor.constraint(equalToConstant: 300).isActive = true
         qr.heightAnchor.constraint(equalToConstant: 300).isActive = true
 
+        // The glasses page asks for this if it's opened without a link.
         let groups = stride(from: 0, to: 16, by: 4).map { i in String(relay.code.dropFirst(i).prefix(4)) }
         let code = NSTextField(labelWithString: groups.joined(separator: " "))
-        code.font = .monospacedSystemFont(ofSize: 15, weight: .medium)
+        code.font = .monospacedSystemFont(ofSize: 14, weight: .medium)
         code.isSelectable = true
-        let copy = NSButton(title: "Copy Link", target: self, action: #selector(copyLink))
-        copy.keyEquivalent = "\r"
-        let change = NSButton(title: "Change GitHub Username…", target: self, action: #selector(changeAddress))
-        change.isBordered = false
-        change.contentTintColor = .secondaryLabelColor
+        let copy = NSButton(title: "Copy Link Instead", target: self, action: #selector(copyLink))
+        copy.controlSize = .large
+        copy.toolTip = "Add it as a web app in the Meta AI app"
         return column([
-            step(4), heading("Link your glasses"), qr, code,
-            note("Look at this code with your glasses on and confirm.\n\nOr copy the link and add it as a shortcut in the Meta AI app. Keep it private: anyone with it can see what you’re playing."),
-            copy, change,
+            heading("Look here with your glasses on"), qr, code,
+            note("Then confirm on the glasses. That’s it.\nThis code is private to you."), copy,
         ])
     }
 }
