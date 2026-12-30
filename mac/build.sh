@@ -30,5 +30,5 @@ done
 lipo -create "$BIN-arm64" "$BIN-x86_64" -output "$BIN"
 rm "$BIN-arm64" "$BIN-x86_64"
 # SIGN_ID="Developer ID Application: ..." makes a build that other Macs open without a warning.
-codesign --force --options runtime --entitlements entitlements.plist --sign "${SIGN_ID:--}" "$APP"
+codesign --force --options runtime ${SIGN_ID:+--timestamp} --entitlements entitlements.plist --sign "${SIGN_ID:--}" "$APP"
 echo "Built $APP"
