@@ -45,6 +45,6 @@ To build the Mac app, install Xcode and run `mac/build.sh`. `docs` is the glasse
 
 The code is free under the [MIT licence](LICENSE). The lyrics are not part of it: no lyrics are stored here, and they belong to their songwriters and publishers. LRCLIB is a community database, not a licence. You're responsible for how you use it, so keep it personal.
 
-Lens Lyrics is not made, approved or supported by Spotify, Meta or LRCLIB.
+Lens Lyrics is not made, approved or supported by Meta, Ray-Ban, Spotify or LRCLIB.
 
 Made by [Archii](https://archii.co.uk) in Hove.
