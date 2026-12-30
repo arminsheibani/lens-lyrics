@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "name": "Lens Lyrics",
+  "description": "Timed lyrics for the song you are playing.",
+  "appearance": { "theme_color": "#E9A23B", "icon": { "src": "../icon.svg" } }
+}
