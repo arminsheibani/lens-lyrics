@@ -275,6 +275,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func fillWindow(_ view: NSView) {
         window?.contentView = view
         window?.setContentSize(view.fittingSize)
+        if field.isDescendant(of: view) {
+            window?.initialFirstResponder = field
+            window?.makeFirstResponder(field)
+        }
     }
 
     private func column(_ views: [NSView]) -> NSView {
@@ -322,8 +326,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fieldNote = help
         let go = NSButton(title: "Continue", target: self, action: #selector(findPage))
         go.keyEquivalent = "\r"
-        return column([heading("Your GitHub username"), field, help, go])
+        let join = NSButton(title: "", target: self, action: #selector(openSignUp))
+        join.isBordered = false
+        let words = NSMutableAttributedString(string: "No account yet? ", attributes: [.foregroundColor: NSColor.secondaryLabelColor])
+        words.append(NSAttributedString(string: "Create one free", attributes: [.foregroundColor: NSColor.linkColor]))
+        words.addAttribute(.font, value: NSFont.systemFont(ofSize: 13), range: NSRange(location: 0, length: words.length))
+        join.attributedTitle = words
+        return column([gitHubLogo(), heading("Your GitHub username"), field, help, go, join])
     }
+
+    // GitHub's own mark, unaltered: white on dark windows, black on light ones.
+    private func gitHubLogo() -> NSView {
+        func mark(_ name: String) -> NSImage? { Bundle.main.url(forResource: "GitHub_Invertocat_\(name)", withExtension: "svg").flatMap { NSImage(contentsOf: $0) } }
+        let black = mark("Black"), white = mark("White")
+        let image = NSImage(size: NSSize(width: 52, height: 52), flipped: false) { rect in
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            guard let art = dark ? white : black else { return false }
+            let scale = min(rect.width / art.size.width, rect.height / art.size.height)
+            let size = NSSize(width: art.size.width * scale, height: art.size.height * scale)
+            art.draw(in: NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height))
+            return true
+        }
+        let button = NSButton(image: image, target: self, action: #selector(openSignUp))
+        button.isBordered = false
+        button.toolTip = "Open GitHub"
+        button.setAccessibilityLabel("Open GitHub to create an account")
+        return button
+    }
+
+    @objc private func openSignUp() { NSWorkspace.shared.open(URL(string: "https://github.com/signup")!) }
 
     private func say(_ text: String) {
         fieldNote?.stringValue = text
