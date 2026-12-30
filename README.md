@@ -18,7 +18,7 @@ At the top of this page, click **Use this template**, then **Create a new reposi
 
 In your new copy, click **Settings** (it may be under **More**), then **Pages**. Under **Branch**, choose **main**, change **/ (root)** to **/docs** and click **Save**.
 
-Wait a few minutes and refresh. Your page address appears at the top. Copy it.
+GitHub takes a few minutes to switch it on, so carry on with step 3.
 
 ![Click Settings, then Pages, choose main and docs, then Save](guide/2-turn-on-your-page.gif)
 
@@ -28,11 +28,11 @@ Download **Lens-Lyrics.zip** from [Releases](https://github.com/arminsheibani/le
 
 ![Download the app from Releases](guide/3-get-the-app.gif)
 
-### 4. Paste your page address
+### 4. Type your GitHub username
 
-Open Lens Lyrics, paste the address from step 2 and click **Continue**.
+Open Lens Lyrics, type your GitHub username and click **Continue**. It never asks for your password.
 
-![Paste your page address and click Continue](guide/4-paste-address.gif)
+![Type your GitHub username and click Continue](guide/4-your-username.gif)
 
 ### 5. Link your glasses
 
@@ -52,7 +52,7 @@ Now play a song in Spotify. If macOS asks to let Lens Lyrics control Spotify, al
 ## If something isn't working
 
 - **No words:** your Mac must be awake, with Spotify and Lens Lyrics both open. Lens Lyrics is the speech bubble in the menu bar.
-- **"Lens Lyrics isn't at that address yet":** GitHub can take a few minutes to turn your page on. Check step 2, then try again.
+- **"There's no Lens Lyrics page yet":** GitHub can take a few minutes to turn your page on. Check step 2, then try again. If you named your copy something other than `lens-lyrics`, paste its full address instead of your username.
 - **"No timed lyrics found":** nobody has added that song to the lyrics database yet.
 - **Words are early or late:** swipe left or right.
 

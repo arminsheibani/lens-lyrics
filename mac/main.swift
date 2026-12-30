@@ -307,46 +307,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return label
     }
 
-    // MARK: Step 1, the page address
+    // MARK: Step 1, whose page
 
     private let field = NSTextField()
     private var fieldNote: NSTextField?
 
     private func setupView() -> NSView {
-        field.placeholderString = "https://your-name.github.io/lens-lyrics/"
-        field.stringValue = UserDefaults.standard.string(forKey: "address") ?? ""
+        field.placeholderString = "your-name"
+        field.stringValue = UserDefaults.standard.string(forKey: "typed") ?? ""
         field.font = .systemFont(ofSize: 14)
         field.widthAnchor.constraint(equalToConstant: 320).isActive = true
-        field.setAccessibilityLabel("Your page address")
-        let help = note("GitHub shows it at the top of Settings, then Pages.")
+        field.setAccessibilityLabel("GitHub username")
+        let help = note("This finds your copy of Lens Lyrics.\nNo password needed.")
         fieldNote = help
-        let go = NSButton(title: "Continue", target: self, action: #selector(saveAddress))
+        let go = NSButton(title: "Continue", target: self, action: #selector(findPage))
         go.keyEquivalent = "\r"
-        return column([heading("Paste your page address"), field, help, go])
+        return column([heading("Your GitHub username"), field, help, go])
     }
 
-    @objc private func saveAddress() {
-        var text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.contains("://") { text = "https://" + text }
-        text = text.components(separatedBy: CharacterSet(charactersIn: "#?"))[0]
-        if !text.hasSuffix("/") { text += "/" }
-        guard let url = URL(string: text), url.scheme == "https", url.host?.contains(".") == true else {
-            fieldNote?.stringValue = "That doesn’t look like a web address. It should start with https://"
-            return
-        }
-        fieldNote?.stringValue = "Checking…"
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        URLSession.shared.dataTask(with: request) { data, _, _ in
-            let found = data.flatMap { String(data: $0, encoding: .utf8) }?.contains("<title>Lens Lyrics</title>") ?? false
-            DispatchQueue.main.async {
-                guard found else {
-                    self.fieldNote?.stringValue = "Lens Lyrics isn’t at that address yet. GitHub can take a few minutes, so check it and try again."
-                    return
-                }
-                UserDefaults.standard.set(text, forKey: "address")
+    private func say(_ text: String) {
+        fieldNote?.stringValue = text
+        if let view = window?.contentView { window?.setContentSize(view.fittingSize) }
+    }
+
+    @objc private func findPage() {
+        let typed = field.stringValue
+        say("Looking for your page…")
+        PageAddress.find(typed) { result in
+            switch result {
+            case .success(let address):
+                UserDefaults.standard.set(address, forKey: "address")
+                UserDefaults.standard.set(typed, forKey: "typed")
                 self.showWindow()
+            case .failure(.notAName):
+                self.say("That doesn’t look like a GitHub username. It has only letters, numbers and hyphens.")
+            case .failure(.offline):
+                self.say("Couldn’t connect. Check your internet and try again.")
+            case .failure(.notFound(let address)):
+                self.say("There’s no Lens Lyrics page at \(address) yet.\n\nA new page can take a few minutes. If you gave your copy another name, paste its full address here instead.")
             }
-        }.resume()
+        }
     }
 
     @objc private func changeAddress() { fillWindow(setupView()) }
@@ -374,7 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         code.isSelectable = true
         let copy = NSButton(title: "Copy Link", target: self, action: #selector(copyLink))
         copy.keyEquivalent = "\r"
-        let change = NSButton(title: "Change Page Address…", target: self, action: #selector(changeAddress))
+        let change = NSButton(title: "Change GitHub Username…", target: self, action: #selector(changeAddress))
         change.isBordered = false
         change.contentTintColor = .secondaryLabelColor
         return column([

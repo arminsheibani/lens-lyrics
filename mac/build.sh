@@ -23,7 +23,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 BIN="$APP/Contents/MacOS/LensLyrics"
 for ARCH in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target $ARCH-apple-macos13.0 LensLyrics.swift -o "$BIN-$ARCH"
+  swiftc -O -swift-version 5 -target $ARCH-apple-macos13.0 main.swift PageAddress.swift -o "$BIN-$ARCH"
 done
 lipo -create "$BIN-arm64" "$BIN-x86_64" -output "$BIN"
 rm "$BIN-arm64" "$BIN-x86_64"

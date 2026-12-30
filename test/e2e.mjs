@@ -49,6 +49,10 @@ await wait(8500); await shot('3-demo-lines');
 const d = await now();
 check('demo is on the right line', synced(d) && d.inView, JSON.stringify(d));
 
+await page.evaluate(() => show([{ at: 0, text: 'سلام دنیا' }, { at: 90, text: 'Hello' }]));
+check('right-to-left lines sit on the right', await page.evaluate(() => [...document.querySelectorAll('#track p')].map((p) => {
+  const r = document.createRange(); r.selectNodeContents(p); const b = r.getBoundingClientRect(); return b.left > innerWidth / 2 ? 'R' : 'L'; }).join('') === 'RL'));
+
 // 2. The real Mac app
 const mac = spawn(`${tmp}/Lens Lyrics.app/Contents/MacOS/LensLyrics`, { env: { ...process.env, LENS_LYRICS_TEST: '1', LENS_LYRICS_URL: 'http://localhost:8765/' } });
 await wait(2000);
