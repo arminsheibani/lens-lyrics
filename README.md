@@ -16,7 +16,7 @@ At the top of this page, click **Use this template**, then **Create a new reposi
 
 ### 2. Turn on your page
 
-In your new copy, click **Settings**, then **Pages**. Under **Branch**, choose **main**, change **/ (root)** to **/docs** and click **Save**.
+In your new copy, click **Settings** (it may be under **More**), then **Pages**. Under **Branch**, choose **main**, change **/ (root)** to **/docs** and click **Save**.
 
 Wait a few minutes and refresh. Your page address appears at the top. Copy it.
 
